@@ -16,7 +16,6 @@ from PySide6.QtGui import (
 
 from shiboken6 import wrapInstance
 
-from gn2maya.mesh import get_mesh_buffers, blender_to_maya
 
 class FileDropArea(QWidget):
     def __init__(self, parent=None):

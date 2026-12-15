@@ -97,8 +97,10 @@ class GN2Maya_ToolWindow(QDialog):
         gn_wrangle_lo = QVBoxLayout()
         params = self._get_configed_params()
         for param_name, param_info in params.items():
-            node_name=str(param_info["node"])
-            param_idx=int(param_info["input_idx"])
+            node_name = str(param_info["node"])
+            param_idx = int(param_info["input_idx"])
+            val_idx = int(param_info["val_idx"])
+
             param_lo = QHBoxLayout()
             param_lo.addWidget(QLabel(f"{param_name} : "))
             param_val_input = QLineEdit(
@@ -109,26 +111,31 @@ class GN2Maya_ToolWindow(QDialog):
             )
             param_val_input.setValidator(QDoubleValidator())
             param_val_input.editingFinished.connect(
-                partial(self.modify_node, node_name, param_idx, param_val_input)
+                partial(self.modify_node, node_name, param_idx, val_idx, param_val_input)
             )
             self.modify_node(
-                node_name=node_name, param_idx=param_idx, input_space=param_val_input
+                node_name=node_name, param_idx=param_idx, val_idx=val_idx,
+                input_space=param_val_input
             )
             param_lo.addWidget(param_val_input)
             gn_wrangle_lo.addLayout(param_lo)
-        gn_wrangle_lo.addSpacing(15)
 
+        gn_wrangle_lo.addStretch()
         save_btn = QPushButton("Save in Blender")
         save_btn.clicked.connect(self.blender_operator.save_blend)
         gn_wrangle_lo.addWidget(save_btn)
 
         return gn_wrangle_lo
 
-    def modify_node(self, node_name: str, param_idx: int, input_space: QLineEdit):
+    def modify_node(self, node_name: str, param_idx: int, val_idx: int, input_space: QLineEdit):
+        new_val = input_space.text()
+        if not new_val:
+            return
         self.blender_operator.modify_node(
             node_name=node_name,
             param_idx=param_idx,
-            val=input_space.text()
+            val_idx=val_idx,
+            val=new_val
         )
 
     def _set_using_obj(self):
@@ -162,7 +169,7 @@ class GN2Maya_ToolWindow(QDialog):
             return
         return self.blender_operator.get_gn2maya_gnlist(obj_name=self.obj_name)
 
-    def _get_configed_params(self) -> dict[str, dict[Literal["node", "input_idx"], Any]]:
+    def _get_configed_params(self) -> dict[str, dict[Literal["node", "input_idx", "val_idx"], Any]]:
         if self.obj_name is None or self.gn_name is None:
             return
         return self.blender_operator.get_gn2maya_params(
