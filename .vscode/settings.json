@@ -1,0 +1,5 @@
+{
+    "python.analysis.extraPaths": [
+        "/Applications/Autodesk/maya2027/Maya.app/Contents/Frameworks/Python.framework/Versions/3.13/lib/python3.13/site-packages"
+    ]
+}
