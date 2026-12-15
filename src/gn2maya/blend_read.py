@@ -1,11 +1,10 @@
 from pathlib import Path
-from typing import Any
+from typing import Literal, Any
 import json
 
 import bpy
 import numpy
 try:
-    import maya.api.OpenMaya as om
     from maya import cmds as cmds
 except:
     pass
@@ -14,6 +13,7 @@ from gn2maya.maya_commute import blender_to_maya
 
 class BlenderOperator:
     def __init__(self):
+        self.file_path: Path = None
         self.obj: bpy.types.Object = None 
         self.gn_tree: bpy.types.GeometryNodeTree = None
 
@@ -65,18 +65,20 @@ class BlenderOperator:
         finally:
             eval_obj.to_mesh_clear()
 
-    def get_gn2maya_config(self, obj_name: str, gn_name) -> dict:
-        config_text_block = bpy.data.texts.get("GN2Maya_config.json").as_string()
+    def get_gn2maya_params(
+            self, obj_name: str, gn_name
+            ) -> dict[str, dict[Literal["node", "input_idx"], Any]]:
+        config_text_block = bpy.data.texts.get("GN2Maya_config").as_string()
         config_dict = json.loads(config_text_block)
         return config_dict.get("objects", {}).get(obj_name, {}).get(gn_name, {})
 
     def get_gn2maya_gnlist(self, obj_name: str) -> list[str]:
-        config_text_block = bpy.data.texts.get("GN2Maya_config.json").as_string()
+        config_text_block = bpy.data.texts.get("GN2Maya_config").as_string()
         config_dict = json.loads(config_text_block)
         return [x for x in config_dict.get("objects", {}).get(obj_name, {})]
 
     def get_gn2maya_objlist(self) -> list[str]:
-        config_text_block = bpy.data.texts.get("GN2Maya_config.json").as_string()
+        config_text_block = bpy.data.texts.get("GN2Maya_config").as_string()
         config_dict = json.loads(config_text_block)
         return [x for x in config_dict.get("objects", {})]
 
@@ -95,17 +97,22 @@ class BlenderOperator:
         )
 
     def modify_node(self, node_name: str, param_idx: int, val: Any):
-        c = self.gn_tree.nodes[node_name].inputs[param_idx].default_value
+        val = float(val)
         self.gn_tree.nodes[node_name].inputs[param_idx].default_value = val
         buf = self.get_mesh_buffers()
         print(len(buf[0]))
         print("----------")
         blender_to_maya(
-            vtx_buf=buf[0], idx_buf=buf[1]
+            vtx_buf=buf[0], idx_buf=buf[1], obj_name=self.obj.name
         )
 
-    def load_blend(blend_file_path: Path):
+    def get_node_val(self, node_name: str, param_idx: int):
+        val = self.gn_tree.nodes[node_name].inputs[param_idx].default_value
+        return val
+
+    def load_blend(self, blend_file_path: Path):
+        self.file_path = blend_file_path
         bpy.ops.wm.open_mainfile(filepath=str(blend_file_path))
 
-    def save_blend():
+    def save_blend(self, ):
         bpy.ops.wm.save_mainfile()

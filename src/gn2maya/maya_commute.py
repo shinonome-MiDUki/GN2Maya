@@ -5,7 +5,7 @@ try:
 except:
     pass
 
-def blender_to_maya(vtx_buf, idx_buf):
+def blender_to_maya(vtx_buf, idx_buf, obj_name: str):
     def vec_convert_b2m(vec):
         return numpy.stack(
             [vec[:, 0],
@@ -47,14 +47,14 @@ def blender_to_maya(vtx_buf, idx_buf):
     )
     fn.setFaceVertexNormals(fnorm, face_ids, connects)
 
-    existing = cmds.ls("Test", long=True, type="transform")
+    existing = cmds.ls(obj_name, long=True, type="transform")
     if existing:
         cmds.delete(existing)
 
     pth = om.MFnDagNode(node).fullPathName()
     if cmds.nodeType(pth) == "mesh":
         pth = cmds.listRelatives(pth, parent=True, fullPath=True)[0]
-    tr_name = cmds.rename(pth, "Test")
+    tr_name = cmds.rename(pth, obj_name)
     shape = cmds.listRelatives(tr_name, shapes=True, fullPath=True)[0]
     cmds.rename(shape, tr_name + "Shape")
 
