@@ -1,10 +1,12 @@
+from pathlib import Path
+
 import maya.cmds as cmds
 import maya.OpenMayaUI as omui
 
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, 
     QDialog, QLineEdit, QPushButton, 
-    QLabel
+    QLabel, QComboBox
 )
 from PySide6.QtCore import Qt
 
@@ -33,17 +35,48 @@ class GN2Maya_ToolWindow(QDialog):
         self.setWindowFlags(self.windowFlags() ^ Qt.WindowContextHelpButtonHint)
         self.dialog_lo = QVBoxLayout()
 
+        self._build_select_blend_ui()
+
+        self.setLayout(self.dialog_lo)
+
+    def _clear_dialog_lo(self):
+        while self.dialog_lo.count():
+            widget = self.dialog_lo.takeAt(0).widget()
+            if widget is not None:
+                widget.deleteLater()
+
+    def _build_select_blend_ui(self):
+        self._clear_dialog_lo()
+
         self.file_area = FileDropArea(parent=self)
         self.dialog_lo.addWidget(self.file_area)
 
         read_blend_btn = QPushButton("Read")
-        read_blend_btn.clicked.connect(self.test)
+        read_blend_btn.clicked.connect(self._read_in_blend_file)
         self.dialog_lo.addWidget(read_blend_btn)
 
-        self.setLayout(self.dialog_lo)
+    def _build_use_gn_ui(self, using_blend_file: Path):
+        self._clear_dialog_lo()
 
-    def test(self):
-        print(self.file_area.blend_file())
+        self.using_blend_file_label = QLabel(f"Using : {str(using_blend_file)}")
+        self.dialog_lo.addWidget(self.using_blend_file_label)
+
+        using_gn_lo = QHBoxLayout()
+        using_gn_lo.addWidget(QLabel("Using Geometry Nodes graph : "))
+        self.usable_gn_combo = QComboBox()
+        self.usable_gn_combo.clear()
+        self.usable_gn_combo.addItems(self._get_usable_gn())
+        using_gn_lo.addWidget(self.usable_gn_combo)
+        self.dialog_lo.addLayout(using_gn_lo)
+
+        self.dialog_lo.addSpacing(10)
+
+    def _read_in_blend_file(self):
+        using_blend_file = self.file_area.blend_file()
+        self._build_use_gn_ui(using_blend_file=using_blend_file)
+
+    def _get_usable_gn(self) -> list[str]:
+        return []
 
 
 def show_ui():
