@@ -1,14 +1,14 @@
 from pathlib import Path
-from typing import Literal, Any
+from typing import Literal, Any, overload
 from functools import partial
 
-import maya.cmds as cmds
 import maya.OpenMayaUI as omui
 
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, 
     QDialog, QLineEdit, QPushButton, 
-    QLabel, QComboBox
+    QLabel, QComboBox, QSlider,
+    QScrollArea
 )
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QDoubleValidator
@@ -77,7 +77,7 @@ class GN2Maya_ToolWindow(QDialog):
         using_obj_lo.addWidget(self.usable_obj_combo)
         self.dialog_lo.addLayout(using_obj_lo)
 
-        self.dialog_lo.addSpacing(10)
+        self.dialog_lo.addStretch()
 
     def _make_gn_select_ui(self) -> QVBoxLayout:
         gn_select_lo = QVBoxLayout()
@@ -96,30 +96,55 @@ class GN2Maya_ToolWindow(QDialog):
     def _make_gn_wrangle_ui(self) -> QVBoxLayout:
         gn_wrangle_lo = QVBoxLayout()
         params = self._get_configed_params()
+        params_scroll_area = QScrollArea()
+        params_scroll_area.setWidgetResizable(True)
+        params_scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        params_scroll_widget = QWidget()
+        params_lo = QVBoxLayout(params_scroll_widget)
         for param_name, param_info in params.items():
             node_name = str(param_info["node"])
             param_idx = int(param_info["input_idx"])
             val_idx = int(param_info["val_idx"])
+            val_range = param_info.get("range", None)
 
             param_lo = QHBoxLayout()
             param_lo.addWidget(QLabel(f"{param_name} : "))
-            param_val_input = QLineEdit(
-                str(self.blender_operator.get_node_val(
-                    node_name=node_name,
-                    param_idx=param_idx
-                ))
+            param_val_slider = QSlider()
+            param_val_slider.setOrientation(Qt.Orientation.Horizontal)
+            current_val = float(self.blender_operator.get_node_val(
+                node_name=node_name,
+                param_idx=param_idx,
+                val_idx=val_idx
+            ))
+            current_val = round(current_val, 2)
+            if (val_range is not None and 
+                (current_val > val_range[1] or current_val < val_range[0])):
+                val_range = None
+            if val_range is None:
+                val_range = (float(int(current_val - 50.0)), float(int(current_val + 50.0)))
+            param_val_slider.setRange(val_range[0] * 100, val_range[1] * 100)
+            param_val_slider.setValue(current_val)
+            param_lo.addWidget(param_val_slider)
+            param_val_input = QLineEdit(str(current_val))
+            param_val_input.setMaximumWidth(45)
+            param_val_input.setValidator(
+                QDoubleValidator(bottom=val_range[0], top=val_range[1])
             )
-            param_val_input.setValidator(QDoubleValidator())
+            param_lo.addWidget(param_val_input)
             param_val_input.editingFinished.connect(
-                partial(self.modify_node, node_name, param_idx, val_idx, param_val_input)
+                partial(self.modify_node, node_name, param_idx, val_idx, param_val_input, param_val_slider)
+            )
+            param_val_slider.sliderReleased.connect(
+                partial(self.modify_node, node_name, param_idx, val_idx, param_val_slider, param_val_input)
             )
             self.modify_node(
                 node_name=node_name, param_idx=param_idx, val_idx=val_idx,
-                input_space=param_val_input
+                changed=param_val_input, opponent=param_val_slider
             )
-            param_lo.addWidget(param_val_input)
-            gn_wrangle_lo.addLayout(param_lo)
+            params_lo.addLayout(param_lo)
+        params_scroll_area.setWidget(params_scroll_widget)
 
+        gn_wrangle_lo.addWidget(params_scroll_area)
         gn_wrangle_lo.addStretch()
         save_btn = QPushButton("Save in Blender")
         save_btn.clicked.connect(self.blender_operator.save_blend)
@@ -127,9 +152,44 @@ class GN2Maya_ToolWindow(QDialog):
 
         return gn_wrangle_lo
 
-    def modify_node(self, node_name: str, param_idx: int, val_idx: int, input_space: QLineEdit):
-        new_val = input_space.text()
-        if not new_val:
+    @overload
+    def modify_node(self, 
+                    node_name: str, 
+                    param_idx: int, 
+                    val_idx: int, 
+                    changed: QLineEdit,
+                    opponent: QSlider):
+        ...
+
+    @overload
+    def modify_node(self, 
+                    node_name: str, 
+                    param_idx: int, 
+                    val_idx: int, 
+                    changed: QSlider,
+                    opponent: QLineEdit):
+        ...
+
+    def modify_node(self, 
+                    node_name: str, 
+                    param_idx: int, 
+                    val_idx: int, 
+                    changed: QLineEdit |QSlider,
+                    opponent: QSlider | QLineEdit):
+        if isinstance(changed, QLineEdit):
+            new_val = changed.text()
+            if not new_val:
+                val = opponent.value()
+                changed.setText(str(val / 100))
+                return
+            else:
+                new_val = float(new_val)
+                opponent.setValue(new_val * 100)
+        elif isinstance(changed, QSlider):
+            new_val = changed.value()
+            new_val = float(new_val) / 100
+            opponent.setText(str(new_val))
+        else:
             return
         self.blender_operator.modify_node(
             node_name=node_name,
@@ -144,8 +204,11 @@ class GN2Maya_ToolWindow(QDialog):
             return
         self.obj_name =obj_name
         self.blender_operator.set_object(obj_name=self.obj_name)
+
         self.gn_select_lo = self._make_gn_select_ui()
+        self._remove_last_stretch()
         self.dialog_lo.addLayout(self.gn_select_lo)
+        self.dialog_lo.addStretch()
 
     def _set_using_gn(self):
         gn_name = self.usable_gn_combo.currentText().strip()
@@ -153,8 +216,16 @@ class GN2Maya_ToolWindow(QDialog):
             return
         self.gn_name = gn_name
         self.blender_operator.set_gn(gn_name=self.gn_name)
+        self._remove_last_stretch()
         self.gn_wrangle_lo = self._make_gn_wrangle_ui()
         self.dialog_lo.addLayout(self.gn_wrangle_lo)
+
+    def _remove_last_stretch(self):
+        last_idx = self.dialog_lo.count() - 1
+        if last_idx >= 0:
+            item = self.dialog_lo.itemAt(last_idx)
+            if item is not None and item.spacerItem() is not None:
+                self.dialog_lo.takeAt(last_idx)
 
     def _read_in_blend_file(self):
         using_blend_file = self.file_area.blend_file()
@@ -169,14 +240,13 @@ class GN2Maya_ToolWindow(QDialog):
             return
         return self.blender_operator.get_gn2maya_gnlist(obj_name=self.obj_name)
 
-    def _get_configed_params(self) -> dict[str, dict[Literal["node", "input_idx", "val_idx"], Any]]:
+    def _get_configed_params(self) -> dict[str, dict[Literal["node", "input_idx", "val_idx", "range"], Any]]:
         if self.obj_name is None or self.gn_name is None:
             return
         return self.blender_operator.get_gn2maya_params(
             obj_name=self.obj_name,
             gn_name=self.gn_name
         )
-
 
 
 def show_ui():
