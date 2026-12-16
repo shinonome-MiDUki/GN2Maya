@@ -98,14 +98,15 @@ class GN2Maya_ToolWindow(QDialog):
         params = self._get_configed_params()
         params_scroll_area = QScrollArea()
         params_scroll_area.setWidgetResizable(True)
-        params_scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         params_scroll_widget = QWidget()
         params_lo = QVBoxLayout(params_scroll_widget)
+
         for param_name, param_info in params.items():
             node_name = str(param_info["node"])
             param_idx = int(param_info["input_idx"])
             val_idx = int(param_info["val_idx"])
             val_range = param_info.get("range", None)
+            is_out = param_info["is_out"]
 
             param_lo = QHBoxLayout()
             param_lo.addWidget(QLabel(f"{param_name} : "))
@@ -114,6 +115,7 @@ class GN2Maya_ToolWindow(QDialog):
             current_val = float(self.blender_operator.get_node_val(
                 node_name=node_name,
                 param_idx=param_idx,
+                is_out=is_out,
                 val_idx=val_idx
             ))
             current_val = round(current_val, 2)
@@ -123,7 +125,7 @@ class GN2Maya_ToolWindow(QDialog):
             if val_range is None:
                 val_range = (float(int(current_val - 50.0)), float(int(current_val + 50.0)))
             param_val_slider.setRange(val_range[0] * 100, val_range[1] * 100)
-            param_val_slider.setValue(current_val)
+            param_val_slider.setValue(current_val * 100)
             param_lo.addWidget(param_val_slider)
             param_val_input = QLineEdit(str(current_val))
             param_val_input.setMaximumWidth(45)
@@ -132,20 +134,20 @@ class GN2Maya_ToolWindow(QDialog):
             )
             param_lo.addWidget(param_val_input)
             param_val_input.editingFinished.connect(
-                partial(self.modify_node, node_name, param_idx, val_idx, param_val_input, param_val_slider)
+                partial(self.modify_node, node_name, param_idx, val_idx, is_out, param_val_input, param_val_slider)
             )
             param_val_slider.sliderReleased.connect(
-                partial(self.modify_node, node_name, param_idx, val_idx, param_val_slider, param_val_input)
+                partial(self.modify_node, node_name, param_idx, val_idx, is_out, param_val_slider, param_val_input)
             )
             self.modify_node(
-                node_name=node_name, param_idx=param_idx, val_idx=val_idx,
+                node_name=node_name, param_idx=param_idx, val_idx=val_idx, is_out=is_out,
                 changed=param_val_input, opponent=param_val_slider
             )
             params_lo.addLayout(param_lo)
+        params_lo.addStretch()
         params_scroll_area.setWidget(params_scroll_widget)
 
         gn_wrangle_lo.addWidget(params_scroll_area)
-        gn_wrangle_lo.addStretch()
         save_btn = QPushButton("Save in Blender")
         save_btn.clicked.connect(self.blender_operator.save_blend)
         gn_wrangle_lo.addWidget(save_btn)
@@ -157,6 +159,7 @@ class GN2Maya_ToolWindow(QDialog):
                     node_name: str, 
                     param_idx: int, 
                     val_idx: int, 
+                    is_out: bool,
                     changed: QLineEdit,
                     opponent: QSlider):
         ...
@@ -166,6 +169,7 @@ class GN2Maya_ToolWindow(QDialog):
                     node_name: str, 
                     param_idx: int, 
                     val_idx: int, 
+                    is_out: bool,
                     changed: QSlider,
                     opponent: QLineEdit):
         ...
@@ -174,6 +178,7 @@ class GN2Maya_ToolWindow(QDialog):
                     node_name: str, 
                     param_idx: int, 
                     val_idx: int, 
+                    is_out: bool,
                     changed: QLineEdit |QSlider,
                     opponent: QSlider | QLineEdit):
         if isinstance(changed, QLineEdit):
@@ -184,7 +189,7 @@ class GN2Maya_ToolWindow(QDialog):
                 return
             else:
                 new_val = float(new_val)
-                opponent.setValue(new_val * 100)
+                opponent.setValue(int(round(new_val * 100)))
         elif isinstance(changed, QSlider):
             new_val = changed.value()
             new_val = float(new_val) / 100
@@ -195,6 +200,7 @@ class GN2Maya_ToolWindow(QDialog):
             node_name=node_name,
             param_idx=param_idx,
             val_idx=val_idx,
+            is_out=is_out,
             val=new_val
         )
 
@@ -240,7 +246,7 @@ class GN2Maya_ToolWindow(QDialog):
             return
         return self.blender_operator.get_gn2maya_gnlist(obj_name=self.obj_name)
 
-    def _get_configed_params(self) -> dict[str, dict[Literal["node", "input_idx", "val_idx", "range"], Any]]:
+    def _get_configed_params(self) -> dict[str, dict[Literal["node", "input_idx", "val_idx", "range", "is_out"], Any]]:
         if self.obj_name is None or self.gn_name is None:
             return
         return self.blender_operator.get_gn2maya_params(

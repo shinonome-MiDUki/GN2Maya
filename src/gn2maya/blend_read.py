@@ -96,12 +96,18 @@ class BlenderOperator:
             None
         )
 
-    def modify_node(self, node_name: str, param_idx: int, val_idx: int, val: Any):
+    def modify_node(self, node_name: str, param_idx: int, val_idx: int, is_out: bool, val: Any):
         val = float(val)
-        if val_idx == -1:
-            self.gn_tree.nodes[node_name].inputs[param_idx].default_value = val
+        if is_out:
+            if val_idx == -1:
+                self.gn_tree.nodes[node_name].outputs[param_idx].default_value = val
+            else:
+                self.gn_tree.nodes[node_name].outputs[param_idx].default_value[val_idx] = val
         else:
-            self.gn_tree.nodes[node_name].inputs[param_idx].default_value[val_idx] = val
+            if val_idx == -1:
+                self.gn_tree.nodes[node_name].inputs[param_idx].default_value = val
+            else:
+                self.gn_tree.nodes[node_name].inputs[param_idx].default_value[val_idx] = val
         buf = self.get_mesh_buffers()
         print(len(buf[0]))
         print("----------")
@@ -109,11 +115,17 @@ class BlenderOperator:
             vtx_buf=buf[0], idx_buf=buf[1], obj_name=self.obj.name
         )
 
-    def get_node_val(self, node_name: str, param_idx: int, val_idx: int):
-        if val_idx == -1:
-            val = self.gn_tree.nodes[node_name].inputs[param_idx].default_value
+    def get_node_val(self, node_name: str, param_idx: int, is_out: bool, val_idx: int):
+        if is_out:
+            if val_idx == -1:
+                val = self.gn_tree.nodes[node_name].outputs[param_idx].default_value
+            else:
+                val = self.gn_tree.nodes[node_name].outputs[param_idx].default_value[val_idx]
         else:
-            val = self.gn_tree.nodes[node_name].inputs[param_idx].default_value[val_idx]
+            if val_idx == -1:
+                val = self.gn_tree.nodes[node_name].inputs[param_idx].default_value
+            else:
+                val = self.gn_tree.nodes[node_name].inputs[param_idx].default_value[val_idx]
         return val
 
     def load_blend(self, blend_file_path: Path):
